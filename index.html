@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مغامرة البيانات الضخمة - لعبة فرز وتصنيف تعليمية</title>
+    <!-- تحميل خط Cairo من Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- تحميل مكتبة Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* إعدادات الخط والألوان الباستيل الأساسية */
+        :root {
+            --pastel-blue: #E0F2FE;
+            --pastel-blue-border: #7DD3FC;
+            --pastel-pink: #FCE7F3;
+            --pastel-pink-border: #F9A8D4;
+            --pastel-mint: #DCFCE7;
+            --pastel-mint-border: #86EFAC;
+            --pastel-purple: #F3E8FF;
+            --pastel-purple-border: #D8B4FE;
+            --pastel-yellow: #FEF9C3;
+            --pastel-yellow-border: #FDE047;
+        }
+
+        body {
+            font-family: 'Cairo', sans-serif;
+            background: linear-gradient(135deg, #F0F9FF 0%, #FDF2F8 50%, #F5F3FF 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* تأثيرات الأزرار الدائرية ثلاثية الأبعاد اللطيفة */
+        .btn-pastel {
+            transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.12), 0 8px 15px rgba(0, 0, 0, 0.06);
+        }
+        .btn-pastel:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.12), 0 12px 20px rgba(0, 0, 0, 0.1);
+        }
+        .btn-pastel:active:not(:disabled) {
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.08);
+        }
+
+        /* تأثيرات البطاقات القابلة للسحب */
+        .draggable-card {
+            cursor: grab;
+            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+            touch-action: none; /* مهم لدعم اللمس السلس */
+        }
+        .draggable-card:active {
+            cursor: grabbing;
+        }
+        .draggable-card.selected-card {
+            transform: scale(1.05) translateY(-4px);
+            box-shadow: 0 0 0 4px #8B5CF6, 0 12px 24px rgba(139, 92, 246, 0.25);
+            z-index: 20;
+        }
+        .draggable-card.dragging {
+            opacity: 0.5;
+            transform: scale(0.95);
+        }
+
+        /* السلال ومناطق الإفلات */
+        .drop-zone {
+            transition: all 0.25s ease;
+        }
+        .drop-zone.drag-over {
+            transform: scale(1.03);
+            box-shadow: 0 0 0 4px #38BDF8, 0 10px 25px rgba(56, 189, 248, 0.25);
+            background-color: rgba(255, 255, 255, 0.95);
+        }
+        .drop-zone.ready-target {
+            animation: pulseBorder 1.5s infinite;
+            cursor: pointer;
+        }
+
+        @keyframes pulseBorder {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.4); }
+            50% { box-shadow: 0 0 0 6px rgba(139, 92, 246, 0.15); }
+        }
+
+        /* حركة الاهتزاز عند الخطأ */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-10px) rotate(-2deg); }
+            40% { transform: translateX(10px) rotate(2deg); }
+            60% { transform: translateX(-7px) rotate(-1deg); }
+            80% { transform: translateX(7px) rotate(1deg); }
+        }
+        .animate-shake {
+            animation: shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+            border-color: #F87171 !important;
+            background-color: #FEF2F2 !important;
+        }
+
+        /* حركة النجاح والقفز */
+        @keyframes popSuccess {
+            0% { transform: scale(0.8); opacity: 0; }
+            60% { transform: scale(1.08); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popSuccess 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* حركة النجمة العائمة */
+        @keyframes floatStar {
+            0% { transform: translateY(0) scale(1); opacity: 1; }
+            100% { transform: translateY(-40px) scale(1.4); opacity: 0; }
+        }
+        .floating-star {
+            position: fixed;
+            pointer-events: none;
+            z-index: 100;
+            animation: floatStar 0.9s ease-out forwards;
+        }
+
+        /* شبح السحب باللمس */
+        #touch-ghost {
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+            transform: translate(-50%, -50%) scale(1.06) rotate(-2deg);
+            box-shadow: 0 15px 30px rgba(0,0,0,0.18);
+            opacity: 0.95;
+            display: none;
+        }
+
+        /* كانفاس الاحتفال */
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+    </style>
+</head>
+<body class="text-slate-800 flex flex-col justify-between">
+
+    <!-- كانفاس الاحتفال في النهاية -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- عنصر شبح السحب للمس على الهواتف والأجهزة اللوحية -->
+    <div id="touch-ghost" class="rounded-2xl border-2 border-purple-400 bg-white px-5 py-3 font-bold text-slate-800 text-center"></div>
+
+    <!-- الشريط العلوي الثابت (Header) -->
+    <header class="w-full bg-white/80 backdrop-blur-md border-b border-purple-100 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <!-- الشعار واسم اللعبة -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-sky-200 to-purple-200 border-2 border-purple-300 flex items-center justify-center text-xl shadow-inner">
+                    📊
+                </div>
+                <div>
+                    <h1 class="font-extrabold text-lg sm:text-xl text-slate-800 leading-tight">مغامرة البيانات الضخمة</h1>
+                    <span id="stage-badge" class="inline-block text-xs font-bold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-700">
+                        شاشة البداية
+                    </span>
+                </div>
+            </div>
+
+            <!-- أدوات التحكم: عداد النجوم، المؤقت، الصوت -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- عداد النجوم -->
+                <div class="flex items-center gap-1.5 bg-amber-50 border-2 border-amber-200 px-3.5 py-1.5 rounded-full shadow-sm" title="النجوم المكتسبة">
+                    <span class="text-lg">⭐</span>
+                    <span id="star-count" class="font-extrabold text-amber-700 text-base sm:text-lg">0</span>
+                    <span class="text-xs text-amber-600 font-semibold">/ 10</span>
+                </div>
+
+                <!-- زر وعرض المؤقت الاختياري -->
+                <button id="timer-toggle-btn" onclick="toggleTimerFeature()" class="flex items-center gap-1.5 bg-sky-50 hover:bg-sky-100 border-2 border-sky-200 px-3.5 py-1.5 rounded-full transition text-sky-800 font-bold text-sm" title="تفعيل أو إيقاف المؤقت">
+                    <span>⏱️</span>
+                    <span id="timer-display">المؤقت: متوقف</span>
+                </button>
+
+                <!-- زر كتم/تشغيل المؤثرات الصوتية -->
+                <button id="sound-toggle-btn" onclick="toggleSound()" class="w-10 h-10 rounded-full bg-pink-50 hover:bg-pink-100 border-2 border-pink-200 flex items-center justify-center text-lg transition" title="تشغيل/إيقاف الصوت">
+                    🔊
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- منطقة التغذية الراجعة الفورية (Toast / Banner) -->
+    <div class="max-w-4xl mx-auto w-full px-4 mt-3 min-h-[54px] flex items-center justify-center">
+        <div id="feedback-banner" class="hidden w-full rounded-2xl px-4 py-2.5 text-center font-bold text-sm sm:text-base shadow-sm border-2 transition-all duration-300">
+            <!-- يتم حقن الرسالة هنا -->
+        </div>
+    </div>
+
+    <!-- المحتوى الرئيسي المتغير حسب الشاشة -->
+    <main class="flex-grow max-w-6xl mx-auto w-full px-4 py-4 flex flex-col justify-center">
+
+        <!-- 1. شاشة البداية -->
+        <section id="screen-start" class="max-w-2xl mx-auto w-full bg-white/90 backdrop-blur-sm rounded-3xl p-6 sm:p-10 border-4 border-purple-200 shadow-xl text-center animate-pop">
+            <div class="w-20 h-20 mx-auto mb-4 rounded-full bg-gradient-to-br from-sky-100 via-purple-100 to-pink-100 border-4 border-white shadow-md flex items-center justify-center text-4xl">
+                🚀
+            </div>
+            <h2 class="text-2xl sm:text-4xl font-black text-slate-800 mb-3">
+                مرحباً بك في <span class="text-purple-600">مغامرة البيانات الضخمة</span>!
+            </h2>
+            <p class="text-slate-600 text-base sm:text-lg leading-relaxed mb-6">
+                هل أنت مستعد لاختبار معلوماتك حول البيانات الضخمة؟ ستخوض مرحلتين شيّقتين لفرز أنواع البيانات ومطابقة خصائصها الخمس الشهيرة (5Vs) وجمع أكبر عدد من النجوم!
+            </p>
+
+            <!-- بطاقات شرح المراحل -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 text-right">
+                <div class="bg-sky-50/80 border-2 border-sky-200 rounded-2xl p-4">
+                    <div class="flex items-center gap-2 font-extrabold text-sky-800 mb-1">
+                        <span class="w-7 h-7 rounded-full bg-sky-200 text-sky-900 flex items-center justify-center text-sm">1</span>
+                        <span>المرحلة الأولى: فرز البيانات</span>
+                    </div>
+                    <p class="text-sm text-slate-600">اسحب بطاقات الأمثلة (أو انقر عليها) وضعها في السلة المناسبة: هيكلية، غير هيكلية، أو شبه هيكلية.</p>
+                </div>
+                <div class="bg-pink-50/80 border-2 border-pink-200 rounded-2xl p-4">
+                    <div class="flex items-center gap-2 font-extrabold text-pink-800 mb-1">
+                        <span class="w-7 h-7 rounded-full bg-pink-200 text-pink-900 flex items-center justify-center text-sm">2</span>
+                        <span>المرحلة الثانية: خصائص 5Vs</span>
+                    </div>
+                    <p class="text-sm text-slate-600">طابق كل خاصية من الخصائص الخمس للبيانات الضخمة (الحجم، السرعة، التنوع، الصحة، القيمة) بتعريفها الدقيق.</p>
+                </div>
+            </div>
+
+            <!-- خيار المؤقت الاختياري قبل البدء -->
+            <div class="bg-amber-50/90 border-2 border-amber-200 rounded-2xl p-4 mb-7 flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 text-right">
+                    <span class="text-2xl">⏱️</span>
+                    <div>
+                        <p class="font-bold text-slate-800 text-sm sm:text-base">تحدي المؤقت الاختياري</p>
+                        <p class="text-xs text-slate-500">فعّل المؤقت لقياس سرعتك في إنهاء المرحلتين</p>
+                    </div>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="start-timer-checkbox" class="sr-only peer" onchange="syncTimerCheckbox(this.checked)">
+                    <div class="w-14 h-8 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:-translate-x-6 peer-checked:after:border-white after:content-[''] after:absolute after:top-[4px] after:right-[4px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-emerald-400"></div>
+                    <span id="start-timer-label" class="mr-3 text-sm font-bold text-slate-700">غير مفعّل</span>
+                </label>
+            </div>
+
+            <!-- زر البدء الدائري -->
+            <button onclick="startGame()" class="btn-pastel rounded-full bg-gradient-to-r from-purple-500 to-indigo-500 hover:from-purple-600 hover:to-indigo-600 text-white font-extrabold text-lg sm:text-xl px-10 py-4 inline-flex items-center gap-3">
+                <span>ابدأ اللعبة الآن</span>
+                <span class="text-2xl">🎮</span>
+            </button>
+        </section>
+
+        <!-- 2. المرحلة الأولى: فرز وتصنيف أنواع البيانات -->
+        <section id="screen-stage1" class="hidden w-full flex flex-col gap-6">
+            <!-- تعليمات المرحلة الأولى -->
+            <div class="bg-white/85 rounded-3xl p-4 sm:p-5 border-2 border-sky-200 shadow-sm text-center">
+                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800 mb-1">
+                    المرحلة الأولى: صنّف بطاقات البيانات في سلتها الصحيحة 🗂️
+                </h2>
+                <p class="text-sm sm:text-base text-slate-600">
+                    اسحب كل بطاقة وأفلتها في السلة المناسبة بالأسفل، أو <span class="font-bold text-purple-600">انقر على البطاقة ثم انقر على السلة</span>.
+                </p>
+            </div>
+
+            <!-- منطقة البطاقات القابلة للسحب -->
+            <div class="bg-white/70 rounded-3xl p-5 border-2 border-dashed border-purple-300 min-h-[140px] flex flex-col justify-center">
+                <div id="stage1-cards-container" class="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+                    <!-- يتم توليد البطاقات الخمس هنا عبر JS -->
+                </div>
+                <div id="stage1-complete-box" class="hidden text-center py-2 animate-pop">
+                    <p class="text-lg sm:text-xl font-extrabold text-emerald-700 mb-3">
+                        🎉 رائع! لقد قمت بتصنيف جميع أمثلة البيانات بنجاح!
+                    </p>
+                    <button onclick="goToStage2()" class="btn-pastel rounded-full bg-gradient-to-r from-emerald-400 to-teal-500 text-white font-extrabold text-base sm:text-lg px-8 py-3.5 inline-flex items-center gap-2">
+                        <span>الانتقال إلى المرحلة الثانية</span>
+                        <span>⬅️</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- السلال الثلاث في الأسفل -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+                <!-- السلة 1: بيانات هيكلية -->
+                <div id="basket-structured" data-category="structured" onclick="handleZoneClick('structured', 'stage1')"
+                     class="drop-zone rounded-3xl bg-sky-50/90 border-4 border-sky-200 p-4 sm:p-5 flex flex-col justify-between min-h-[220px] shadow-md">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-3xl">🗃️</span>
+                            <span class="text-xs font-bold bg-sky-200 text-sky-900 px-3 py-1 rounded-full">منظمة في جداول</span>
+                        </div>
+                        <h3 class="text-lg sm:text-xl font-black text-sky-900 mb-1">بيانات هيكلية</h3>
+                        <p class="text-xs text-sky-700 mb-3">بيانات مرتبة بدقة في صفوف وأعمدة يسهل البحث فيها وتحليلها.</p>
+                    </div>
+                    <div id="items-structured" class="flex flex-col gap-2 min-h-[70px] bg-white/60 rounded-2xl p-2.5 border border-sky-200/70">
+                        <span class="empty-hint text-xs text-slate-400 text-center my-auto">أفلت البطاقات المناسبة هنا</span>
+                    </div>
+                </div>
+
+                <!-- السلة 2: بيانات غير هيكلية -->
+                <div id="basket-unstructured" data-category="unstructured" onclick="handleZoneClick('unstructured', 'stage1')"
+                     class="drop-zone rounded-3xl bg-pink-50/90 border-4 border-pink-200 p-4 sm:p-5 flex flex-col justify-between min-h-[220px] shadow-md">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-3xl">🎨</span>
+                            <span class="text-xs font-bold bg-pink-200 text-pink-900 px-3 py-1 rounded-full">بدون قالب ثابت</span>
+                        </div>
+                        <h3 class="text-lg sm:text-xl font-black text-pink-900 mb-1">بيانات غير هيكلية</h3>
+                        <p class="text-xs text-pink-700 mb-3">بيانات متنوعة مثل الوسائط والنصوص الحرة لا تتبع جدولاً محدداً.</p>
+                    </div>
+                    <div id="items-unstructured" class="flex flex-col gap-2 min-h-[70px] bg-white/60 rounded-2xl p-2.5 border border-pink-200/70">
+                        <span class="empty-hint text-xs text-slate-400 text-center my-auto">أفلت البطاقات المناسبة هنا</span>
+                    </div>
+                </div>
+
+                <!-- السلة 3: بيانات شبه هيكلية -->
+                <div id="basket-semistructured" data-category="semistructured" onclick="handleZoneClick('semistructured', 'stage1')"
+                     class="drop-zone rounded-3xl bg-amber-50/90 border-4 border-amber-200 p-4 sm:p-5 flex flex-col justify-between min-h-[220px] shadow-md">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-3xl">🏷️</span>
+                            <span class="text-xs font-bold bg-amber-200 text-amber-900 px-3 py-1 rounded-full">وسوم + نص حر</span>
+                        </div>
+                        <h3 class="text-lg sm:text-xl font-black text-amber-900 mb-1">بيانات شبه هيكلية</h3>
+                        <p class="text-xs text-amber-800 mb-3">تجمع بين التنظيم الجزئي (وسوم وحقول) والمحتوى الحر غير المنظم.</p>
+                    </div>
+                    <div id="items-semistructured" class="flex flex-col gap-2 min-h-[70px] bg-white/60 rounded-2xl p-2.5 border border-amber-200/70">
+                        <span class="empty-hint text-xs text-slate-400 text-center my-auto">أفلت البطاقات المناسبة هنا</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. المرحلة الثانية: مطابقة الخصائص الخمس (5Vs) -->
+        <section id="screen-stage2" class="hidden w-full flex flex-col gap-5">
+            <!-- تعليمات المرحلة الثانية -->
+            <div class="bg-white/85 rounded-3xl p-4 sm:p-5 border-2 border-purple-200 shadow-sm text-center">
+                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-800 mb-1">
+                    المرحلة الثانية: طابق الخصائص الخمس للبيانات الضخمة (5Vs) 🧩
+                </h2>
+                <p class="text-sm sm:text-base text-slate-600">
+                    اسحب كل خاصية إلى تعريفها الصحيح، أو <span class="font-bold text-purple-600">انقر على الخاصية ثم انقر على التعريف المطابق لها</span>.
+                </p>
+            </div>
+
+            <!-- شبكة المطابقة: عمود الخصائص وعمود التعريفات -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                <!-- عمود الخصائص الخمس (5 بطاقات) -->
+                <div class="lg:col-span-5 bg-white/80 rounded-3xl p-4 sm:p-5 border-2 border-purple-200 shadow-sm">
+                    <h3 class="font-extrabold text-purple-900 text-base sm:text-lg mb-3 flex items-center gap-2">
+                        <span>✨</span>
+                        <span>الخصائص الخمس (5Vs)</span>
+                    </h3>
+                    <div id="stage2-v-cards" class="flex flex-col gap-3">
+                        <!-- يتم توليد بطاقات 5Vs هنا -->
+                    </div>
+                </div>
+
+                <!-- عمود التعريفات (5 مناطق إفلات) -->
+                <div class="lg:col-span-7 bg-white/80 rounded-3xl p-4 sm:p-5 border-2 border-emerald-200 shadow-sm">
+                    <h3 class="font-extrabold text-emerald-900 text-base sm:text-lg mb-3 flex items-center gap-2">
+                        <span>📖</span>
+                        <span>التعريفات (أفلت الخاصية المناسبة هنا)</span>
+                    </h3>
+                    <div id="stage2-definitions" class="flex flex-col gap-3">
+                        <!-- يتم توليد التعريفات المخلوطة هنا -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. شاشة النهاية وملخص النتيجة -->
+        <section id="screen-end" class="hidden max-w-3xl mx-auto w-full bg-white/95 backdrop-blur-md rounded-3xl p-6 sm:p-9 border-4 border-emerald-200 shadow-2xl text-center animate-pop">
+            <div class="w-20 h-20 mx-auto mb-3 rounded-full bg-gradient-to-tr from-amber-200 via-yellow-100 to-emerald-200 border-4 border-white shadow-md flex items-center justify-center text-4xl">
+                🏆
+            </div>
+            <h2 id="end-title" class="text-2xl sm:text-4xl font-black text-slate-800 mb-2">
+                أحسنت يا بطل البيانات!
+            </h2>
+            <p id="end-subtitle" class="text-slate-600 text-base sm:text-lg mb-6">
+                لقد أتممت مغامرة البيانات الضخمة بنجاح باهر!
+            </p>
+
+            <!-- بطاقات الإحصائيات -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mb-6">
+                <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-3.5">
+                    <div class="text-2xl mb-1">⭐</div>
+                    <div class="text-xs text-amber-800 font-bold">النجوم المكتسبة</div>
+                    <div id="summary-stars" class="text-xl sm:text-2xl font-black text-amber-600">10 / 10</div>
+                </div>
+                <div class="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-3.5">
+                    <div class="text-2xl mb-1">🎯</div>
+                    <div class="text-xs text-emerald-800 font-bold">دقة الإجابات</div>
+                    <div id="summary-accuracy" class="text-xl sm:text-2xl font-black text-emerald-600">100%</div>
+                </div>
+                <div class="bg-sky-50 border-2 border-sky-200 rounded-2xl p-3.5">
+                    <div class="text-2xl mb-1">✅</div>
+                    <div class="text-xs text-sky-800 font-bold">محاولات صحيحة / خاطئة</div>
+                    <div id="summary-attempts" class="text-lg sm:text-xl font-black text-sky-700">10 / 0</div>
+                </div>
+                <div class="bg-purple-50 border-2 border-purple-200 rounded-2xl p-3.5">
+                    <div class="text-2xl mb-1">⏱️</div>
+                    <div class="text-xs text-purple-800 font-bold">الوقت المستغرق</div>
+                    <div id="summary-time" class="text-lg sm:text-xl font-black text-purple-700">غير مفعّل</div>
+                </div>
+            </div>
+
+            <!-- بطاقة مراجعة سريعة للدرس -->
+            <div class="bg-slate-50 border-2 border-slate-200 rounded-2xl p-4 sm:p-5 text-right mb-7">
+                <h3 class="font-extrabold text-slate-800 text-base mb-2 flex items-center gap-2">
+                    <span>💡</span>
+                    <span>ملخص سريع لما تعلمته في الدرس:</span>
+                </h3>
+                <ul class="text-xs sm:text-sm text-slate-600 space-y-1.5 list-disc list-inside">
+                    <li><strong class="text-sky-700">البيانات الهيكلية:</strong> منظمة في جداول وصفوف وأعمدة مثل جداول العملاء والسجلات المالية.</li>
+                    <li><strong class="text-pink-700">البيانات غير الهيكلية:</strong> لا تملك تنسيقاً محدداً مثل الصور والفيديوهات ومنشورات التواصل الاجتماعي.</li>
+                    <li><strong class="text-amber-700">البيانات شبه الهيكلية:</strong> تحتوي على وسوم تنظيمية مع نصوص حرة مثل رسائل البريد الإلكتروني.</li>
+                    <li><strong class="text-purple-700">خصائص البيانات الضخمة (5Vs):</strong> الحجم (Volume)، السرعة (Velocity)، التنوع (Variety)، الصحة (Veracity)، والقيمة (Value).</li>
+                </ul>
+            </div>
+
+            <!-- زر إعادة اللعب -->
+            <button onclick="resetGame()" class="btn-pastel rounded-full bg-gradient-to-r from-pink-500 to-purple-500 hover:from-pink-600 hover:to-purple-600 text-white font-extrabold text-lg px-9 py-4 inline-flex items-center gap-2.5">
+                <span>العب مرة أخرى</span>
+                <span class="text-xl">🔄</span>
+            </button>
+        </section>
+
+    </main>
+
+    <!-- تذييل بسيط -->
+    <footer class="text-center py-3 text-xs text-slate-500">
+        لعبة تعليمية تفاعلية لدرس البيانات الضخمة • تدعم السحب والإفلات واللمس
+    </footer>
+
+    <script>
+        /* ==========================================================================
+           1. بيانات اللعبة التعليمية (المرحلة الأولى والثانية)
+           ========================================================================== */
+        const STAGE1_DATA = [
+            {
+                id: 'c1',
+                title: 'جداول العملاء',
+                icon: '📋',
+                category: 'structured',
+                color: 'bg-sky-100 border-sky-300 text-sky-900',
+                hint: 'تلميح: جداول العملاء تتكون من صفوف وأعمدة ثابتة (الاسم، الرقم، العنوان).'
+            },
+            {
+                id: 'c2',
+                title: 'صور وفيديوهات',
+                icon: '🎬',
+                category: 'unstructured',
+                color: 'bg-pink-100 border-pink-300 text-pink-900',
+                hint: 'تلميح: الصور ومقاطع الفيديو ملفات وسائط متعددة لا يمكن وضعها في جداول تقليدية.'
+            },
+            {
+                id: 'c3',
+                title: 'رسائل البريد الإلكتروني',
+                icon: '📧',
+                category: 'semistructured',
+                color: 'bg-amber-100 border-amber-300 text-amber-900',
+                hint: 'تلميح: البريد الإلكتروني يحتوي على حقول منظمة (المرسل، التاريخ) ونص رسالة حر!'
+            },
+            {
+                id: 'c4',
+                title: 'السجلات المالية',
+                icon: '💰',
+                category: 'structured',
+                color: 'bg-emerald-100 border-emerald-300 text-emerald-900',
+                hint: 'تلميح: السجلات المالية تعتمد على أرقام وحقول محاسبية دقيقة ومنظمة.'
+            },
+            {
+                id: 'c5',
+                title: 'منشورات التواصل الاجتماعي',
+                icon: '💬',
+                category: 'unstructured',
+                color: 'bg-purple-100 border-purple-300 text-purple-900',
+                hint: 'تلميح: منشورات التواصل الاجتماعي تتنوع بين نصوص حرة وصور ورموز تعبيرية بدون قالب موحد.'
+            }
+        ];
+
+        const STAGE2_DATA = [
+            {
+                id: 'v1',
+                name: 'الحجم',
+                en: 'Volume',
+                icon: '🏔️',
+                badgeColor: 'bg-sky-100 text-sky-800 border-sky-300',
+                definition: 'الكميات الهائلة والضخمة جداً من البيانات التي يتم إنتاجها وتخزينها كل ثانية (بالتيرابايت والبيتابايت).'
+            },
+            {
+                id: 'v2',
+                name: 'السرعة',
+                en: 'Velocity',
+                icon: '⚡',
+                badgeColor: 'bg-amber-100 text-amber-800 border-amber-300',
+                definition: 'التدفق السريع والمستمر للبيانات وسرعة جمعها ومعالجتها وتحليلها في الوقت الفعلي.'
+            },
+            {
+                id: 'v3',
+                name: 'التنوع',
+                en: 'Variety',
+                icon: '🌈',
+                badgeColor: 'bg-pink-100 text-pink-800 border-pink-300',
+                definition: 'تعدد أشكال ومصادر البيانات ما بين نصوص، صور، مقاطع فيديو، وجداول منظمة وغير منظمة.'
+            },
+            {
+                id: 'v4',
+                name: 'الصحة (الموثوقية)',
+                en: 'Veracity',
+                icon: '🛡️',
+                badgeColor: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+                definition: 'مدى دقة البيانات وجودتها وموثوقيتها وخلوها من الأخطاء والتناقضات قبل الاعتماد عليها.'
+            },
+            {
+                id: 'v5',
+                name: 'القيمة',
+                en: 'Value',
+                icon: '💎',
+                badgeColor: 'bg-purple-100 text-purple-800 border-purple-300',
+                definition: 'الفائدة العملية والرؤى والقرارات الذكية القابلة للتنفيذ التي نستخرجها من تحليل البيانات.'
+            }
+        ];
+
+        /* ==========================================================================
+           2. حالة اللعبة والمتغيرات العامة
+           ========================================================================== */
+        let gameState = {
+            currentScreen: 'start', // 'start', 'stage1', 'stage2', 'end'
+            stars: 0,
+            correctAttempts: 0,
+            wrongAttempts: 0,
+            stage1SolvedCount: 0,
+            stage2SolvedCount: 0,
+            selectedItemId: null, // لدعم النقر ثم النقر كبديل للسحب
+            draggedItemId: null,
+            timerEnabled: false,
+            timerSeconds: 0,
+            timerInterval: null,
+            soundEnabled: true
+        };
+
+        /* ==========================================================================
+           3. محرك المؤثرات الصوتية (Web Audio API - بدون ملفات خارجية)
+           ========================================================================== */
+        const AudioEngine = {
+            ctx: null,
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContext) this.ctx = new AudioContext();
+                }
+            },
+            playTone(freq, type, duration, delay = 0, vol = 0.15) {
+                if (!gameState.soundEnabled) return;
+                try {
+                    this.init();
+                    if (!this.ctx) return;
+                    if (this.ctx.state === 'suspended') this.ctx.resume();
+
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime + delay);
+
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime + delay);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + delay + duration);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    osc.start(this.ctx.currentTime + delay);
+                    osc.stop(this.ctx.currentTime + delay + duration);
+                } catch (e) {
+                    // تجاهل أي قيود صوتية في المتصفح
+                }
+            },
+            playSelect() {
+                this.playTone(520, 'sine', 0.1, 0, 0.1);
+            },
+            playSuccess() {
+                this.playTone(523.25, 'triangle', 0.18, 0, 0.18);   // C5
+                this.playTone(659.25, 'triangle', 0.18, 0.09, 0.18); // E5
+                this.playTone(783.99, 'triangle', 0.28, 0.18, 0.2); // G5
+            },
+            playError() {
+                this.playTone(220, 'sawtooth', 0.18, 0, 0.12);
+                this.playTone(185, 'sawtooth', 0.25, 0.12, 0.12);
+            },
+            playVictory() {
+                const notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((n, i) => this.playTone(n, 'triangle', 0.3, i * 0.12, 0.2));
+            }
+        };
+
+        function toggleSound() {
+            gameState.soundEnabled = !gameState.soundEnabled;
+            const btn = document.getElementById('sound-toggle-btn');
+            btn.textContent = gameState.soundEnabled ? '🔊' : '🔇';
+            if (gameState.soundEnabled) AudioEngine.playSelect();
+        }
+
+        /* ==========================================================================
+           4. إدارة المؤقت الاختياري (Optional Timer)
+           ========================================================================== */
+        function syncTimerCheckbox(checked) {
+            gameState.timerEnabled = checked;
+            document.getElementById('start-timer-label').textContent = checked ? 'مفعّل' : 'غير مفعّل';
+            updateTimerUI();
+        }
+
+        function toggleTimerFeature() {
+            gameState.timerEnabled = !gameState.timerEnabled;
+            const startCheckbox = document.getElementById('start-timer-checkbox');
+            if (startCheckbox) {
+                startCheckbox.checked = gameState.timerEnabled;
+                document.getElementById('start-timer-label').textContent = gameState.timerEnabled ? 'مفعّل' : 'غير مفعّل';
+            }
+
+            if (gameState.timerEnabled && (gameState.currentScreen === 'stage1' || gameState.currentScreen === 'stage2')) {
+                startTimerInterval();
+            } else if (!gameState.timerEnabled) {
+                stopTimerInterval();
+            }
+            updateTimerUI();
+            AudioEngine.playSelect();
+        }
+
+        function startTimerInterval() {
+            if (!gameState.timerEnabled) return;
+            stopTimerInterval();
+            gameState.timerInterval = setInterval(() => {
+                gameState.timerSeconds++;
+                updateTimerUI();
+            }, 1000);
+        }
+
+        function stopTimerInterval() {
+            if (gameState.timerInterval) {
+                clearInterval(gameState.timerInterval);
+                gameState.timerInterval = null;
+            }
+        }
+
+        function formatTime(totalSec) {
+            const mins = Math.floor(totalSec / 60).toString().padStart(2, '0');
+            const secs = (totalSec % 60).toString().padStart(2, '0');
+            return `${mins}:${secs}`;
+        }
+
+        function updateTimerUI() {
+            const display = document.getElementById('timer-display');
+            const btn = document.getElementById('timer-toggle-btn');
+            if (gameState.timerEnabled) {
+                display.textContent = formatTime(gameState.timerSeconds);
+                btn.classList.remove('bg-sky-50', 'border-sky-200', 'text-sky-800');
+                btn.classList.add('bg-emerald-100', 'border-emerald-300', 'text-emerald-900');
+            } else {
+                display.textContent = 'المؤقت: متوقف';
+                btn.classList.add('bg-sky-50', 'border-sky-200', 'text-sky-800');
+                btn.classList.remove('bg-emerald-100', 'border-emerald-300', 'text-emerald-900');
+            }
+        }
+
+        /* ==========================================================================
+           5. التنقل بين الشاشات والتغذية الراجعة
+           ========================================================================== */
+        function switchScreen(screenName) {
+            gameState.currentScreen = screenName;
+            gameState.selectedItemId = null;
+            clearTargetHighlights();
+            hideFeedback();
+
+            ['screen-start', 'screen-stage1', 'screen-stage2', 'screen-end'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            document.getElementById(`screen-${screenName}`).classList.remove('hidden');
+
+            const badge = document.getElementById('stage-badge');
+            if (screenName === 'start') badge.textContent = 'شاشة البداية';
+            if (screenName === 'stage1') badge.textContent = 'المرحلة 1 من 2: أنواع البيانات';
+            if (screenName === 'stage2') badge.textContent = 'المرحلة 2 من 2: الخصائص الخمس';
+            if (screenName === 'end') badge.textContent = 'ملخص النتيجة النهائية';
+        }
+
+        function showFeedback(message, type = 'info') {
+            const banner = document.getElementById('feedback-banner');
+            banner.classList.remove('hidden', 'bg-emerald-100', 'border-emerald-300', 'text-emerald-900',
+                                    'bg-rose-100', 'border-rose-300', 'text-rose-900',
+                                    'bg-sky-100', 'border-sky-300', 'text-sky-900');
+
+            if (type === 'success') {
+                banner.classList.add('bg-emerald-100', 'border-emerald-300', 'text-emerald-900');
+            } else if (type === 'error') {
+                banner.classList.add('bg-rose-100', 'border-rose-300', 'text-rose-900');
+            } else {
+                banner.classList.add('bg-sky-100', 'border-sky-300', 'text-sky-900');
+            }
+            banner.textContent = message;
+        }
+
+        function hideFeedback() {
+            document.getElementById('feedback-banner').classList.add('hidden');
+        }
+
+        function addStar(sourceElement) {
+            gameState.stars++;
+            document.getElementById('star-count').textContent = gameState.stars;
+
+            // تأثير نجمة طائرة
+            if (sourceElement) {
+                const rect = sourceElement.getBoundingClientRect();
+                const starEl = document.createElement('div');
+                starEl.textContent = '⭐ +1';
+                starEl.className = 'floating-star font-black text-amber-500 text-xl';
+                starEl.style.left = `${rect.left + rect.width / 2 - 20}px`;
+                starEl.style.top = `${rect.top}px`;
+                document.body.appendChild(starEl);
+                setTimeout(() => starEl.remove(), 900);
+            }
+        }
+
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        /* ==========================================================================
+           6. منطق بدء اللعبة والمرحلة الأولى (تصنيف أنواع البيانات)
+           ========================================================================== */
+        function startGame() {
+            AudioEngine.init();
+            AudioEngine.playSelect();
+
+            gameState.stars = 0;
+            gameState.correctAttempts = 0;
+            gameState.wrongAttempts = 0;
+            gameState.stage1SolvedCount = 0;
+            gameState.stage2SolvedCount = 0;
+            gameState.timerSeconds = 0;
+
+            document.getElementById('star-count').textContent = '0';
+            updateTimerUI();
+            if (gameState.timerEnabled) {
+                startTimerInterval();
+            }
+
+            renderStage1();
+            switchScreen('stage1');
+        }
+
+        function renderStage1() {
+            const container = document.getElementById('stage1-cards-container');
+            container.innerHTML = '';
+            document.getElementById('stage1-complete-box').classList.add('hidden');
+
+            // تفريغ السلال الثلاث
+            ['structured', 'unstructured', 'semistructured'].forEach(cat => {
+                const list = document.getElementById(`items-${cat}`);
+                list.innerHTML = '<span class="empty-hint text-xs text-slate-400 text-center my-auto">أفلت البطاقات المناسبة هنا</span>';
+            });
+
+            const shuffledCards = shuffleArray(STAGE1_DATA);
+            shuffledCards.forEach(item => {
+                const card = document.createElement('div');
+                card.id = `card-${item.id}`;
+                card.draggable = true;
+                card.dataset.id = item.id;
+                card.dataset.stage = 'stage1';
+                card.className = `draggable-card rounded-2xl border-2 ${item.color} px-4 py-3 font-extrabold text-sm sm:text-base shadow-sm flex items-center gap-2.5`;
+                card.innerHTML = `<span class="text-2xl">${item.icon}</span><span>${item.title}</span>`;
+
+                // أحداث السحب بالماوس
+                card.addEventListener('dragstart', (e) => handleDragStart(e, item.id, 'stage1'));
+                card.addEventListener('dragend', handleDragEnd);
+
+                // أحداث النقر للاختيار السهل
+                card.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    handleCardSelect(item.id, 'stage1');
+                });
+
+                // أحداث اللمس للموبايل والتابلت
+                attachTouchDrag(card, item.id, 'stage1', `${item.icon} ${item.title}`);
+
+                container.appendChild(card);
+            });
+        }
+
+        function evaluateStage1Drop(itemId, targetCategory) {
+            const item = STAGE1_DATA.find(d => d.id === itemId);
+            const cardEl = document.getElementById(`card-${itemId}`);
+            const basketEl = document.getElementById(`basket-${targetCategory}`);
+            if (!item || !cardEl || !basketEl) return;
+
+            clearCardSelection();
+
+            if (item.category === targetCategory) {
+                // إجابة صحيحة
+                AudioEngine.playSuccess();
+                gameState.correctAttempts++;
+                gameState.stage1SolvedCount++;
+                addStar(basketEl);
+
+                // إزالة البطاقة من الأعلى وإضافتها داخل السلة بلون أخضر لطيف
+                cardEl.remove();
+                const itemsList = document.getElementById(`items-${targetCategory}`);
+                const emptyHint = itemsList.querySelector('.empty-hint');
+                if (emptyHint) emptyHint.remove();
+
+                const placedBadge = document.createElement('div');
+                placedBadge.className = 'animate-pop rounded-xl bg-emerald-100 border-2 border-emerald-300 text-emerald-900 px-3 py-2 font-bold text-xs sm:text-sm flex items-center justify-between';
+                placedBadge.innerHTML = `<span>${item.icon} ${item.title}</span><span>✅</span>`;
+                itemsList.appendChild(placedBadge);
+
+                showFeedback(`أحسنت! "${item.title}" تنتمي فعلاً إلى هذه الفئة.`, 'success');
+
+                // التحقق من اكتمال المرحلة الأولى
+                if (gameState.stage1SolvedCount === STAGE1_DATA.length) {
+                    document.getElementById('stage1-complete-box').classList.remove('hidden');
+                    showFeedback('ممتاز! أكملت المرحلة الأولى بنجاح. اضغط على زر الانتقال للمرحلة الثانية!', 'success');
+                }
+            } else {
+                // إجابة خاطئة
+                AudioEngine.playError();
+                gameState.wrongAttempts++;
+                cardEl.classList.remove('animate-shake');
+                void cardEl.offsetWidth; // إعادة تشغيل الأنيميشن
+                cardEl.classList.add('animate-shake');
+                setTimeout(() => cardEl.classList.remove('animate-shake'), 500);
+
+                showFeedback(`ليست هذه السلة الصحيحة! ${item.hint}`, 'error');
+            }
+        }
+
+        function goToStage2() {
+            AudioEngine.playSelect();
+            renderStage2();
+            switchScreen('stage2');
+        }
+
+        /* ==========================================================================
+           7. منطق المرحلة الثانية (مطابقة الخصائص الخمس 5Vs)
+           ========================================================================== */
+        function renderStage2() {
+            const vContainer = document.getElementById('stage2-v-cards');
+            const defContainer = document.getElementById('stage2-definitions');
+            vContainer.innerHTML = '';
+            defContainer.innerHTML = '';
+
+            // عرض الخصائص الخمس بترتيبها المعروف
+            STAGE2_DATA.forEach(vItem => {
+                const vCard = document.createElement('div');
+                vCard.id = `card-${vItem.id}`;
+                vCard.draggable = true;
+                vCard.dataset.id = vItem.id;
+                vCard.dataset.stage = 'stage2';
+                vCard.className = `draggable-card rounded-2xl border-2 ${vItem.badgeColor} px-4 py-3.5 shadow-sm flex items-center justify-between`;
+                vCard.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <span class="text-2xl sm:text-3xl">${vItem.icon}</span>
+                        <div>
+                            <div class="font-black text-base sm:text-lg leading-tight">${vItem.name}</div>
+                            <div class="text-xs font-bold opacity-75 tracking-wider">${vItem.en}</div>
+                        </div>
+                    </div>
+                    <span class="text-xs font-bold bg-white/70 px-2.5 py-1 rounded-full">اسحب أو انقر</span>
+                `;
+
+                vCard.addEventListener('dragstart', (e) => handleDragStart(e, vItem.id, 'stage2'));
+                vCard.addEventListener('dragend', handleDragEnd);
+                vCard.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    handleCardSelect(vItem.id, 'stage2');
+                });
+                attachTouchDrag(vCard, vItem.id, 'stage2', `${vItem.icon} ${vItem.name} (${vItem.en})`);
+
+                vContainer.appendChild(vCard);
+            });
+
+            // عرض التعريفات بترتيب عشوائي
+            const shuffledDefs = shuffleArray(STAGE2_DATA);
+            shuffledDefs.forEach(defItem => {
+                const defBox = document.createElement('div');
+                defBox.id = `def-${defItem.id}`;
+                defBox.dataset.targetId = defItem.id;
+                defBox.dataset.stage = 'stage2';
+                defBox.onclick = () => handleZoneClick(defItem.id, 'stage2');
+                defBox.className = 'drop-zone rounded-2xl bg-slate-50 border-2 border-slate-200 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition';
+
+                defBox.innerHTML = `
+                    <p class="text-sm sm:text-base font-semibold text-slate-700 leading-relaxed flex-grow">
+                        ${defItem.definition}
+                    </p>
+                    <div id="slot-${defItem.id}" class="shrink-0 min-w-[130px] text-center rounded-xl border-2 border-dashed border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-400">
+                        أفلت الخاصية هنا
+                    </div>
+                `;
+
+                // ربط أحداث السحب والإفلات لمنطقة التعريف
+                setupDropZoneEvents(defBox, defItem.id, 'stage2');
+                defContainer.appendChild(defBox);
+            });
+        }
+
+        function evaluateStage2Drop(draggedVId, targetDefId) {
+            const vItem = STAGE2_DATA.find(d => d.id === draggedVId);
+            const vCardEl = document.getElementById(`card-${draggedVId}`);
+            const defBoxEl = document.getElementById(`def-${targetDefId}`);
+            if (!vItem || !vCardEl || !defBoxEl) return;
+
+            // منع الإفلات في تعريف محلول مسبقاً
+            if (defBoxEl.dataset.solved === 'true') return;
+
+            clearCardSelection();
+
+            if (draggedVId === targetDefId) {
+                // مطابقة صحيحة
+                AudioEngine.playSuccess();
+                gameState.correctAttempts++;
+                gameState.stage2SolvedCount++;
+                addStar(defBoxEl);
+
+                defBoxEl.dataset.solved = 'true';
+                defBoxEl.classList.remove('bg-slate-50', 'border-slate-200');
+                defBoxEl.classList.add('bg-emerald-50', 'border-emerald-300', 'animate-pop');
+
+                const slotEl = document.getElementById(`slot-${targetDefId}`);
+                slotEl.className = 'shrink-0 rounded-full bg-emerald-500 text-white px-4 py-1.5 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 shadow-sm';
+                slotEl.innerHTML = `<span>${vItem.icon}</span><span>${vItem.name}</span><span>✅</span>`;
+
+                // تعطيل بطاقة الخاصية في العمود الأيمن
+                vCardEl.draggable = false;
+                vCardEl.classList.add('opacity-40', 'pointer-events-none', 'line-through');
+
+                showFeedback(`رائع! خاصية "${vItem.name} (${vItem.en})" تطابق هذا التعريف تماماً.`, 'success');
+
+                // التحقق من نهاية اللعبة
+                if (gameState.stage2SolvedCount === STAGE2_DATA.length) {
+                    setTimeout(finishGame, 900);
+                }
+            } else {
+                // مطابقة خاطئة
+                AudioEngine.playError();
+                gameState.wrongAttempts++;
+                vCardEl.classList.remove('animate-shake');
+                defBoxEl.classList.remove('animate-shake');
+                void vCardEl.offsetWidth;
+                vCardEl.classList.add('animate-shake');
+                defBoxEl.classList.add('animate-shake');
+                setTimeout(() => {
+                    vCardEl.classList.remove('animate-shake');
+                    defBoxEl.classList.remove('animate-shake');
+                }, 500);
+
+                showFeedback(`حاول مرة أخرى! اقرأ التعريف بتركيز وتأكد من ارتباطه بـ "${vItem.name}".`, 'error');
+            }
+        }
+
+        /* ==========================================================================
+           8. نظام السحب والإفلات الموحد (Mouse + Touch + Click-to-Place)
+           ========================================================================== */
+        // تهيئة السلال الثلاث في المرحلة الأولى لاستقبال الإفلات
+        ['structured', 'unstructured', 'semistructured'].forEach(cat => {
+            const basket = document.getElementById(`basket-${cat}`);
+            setupDropZoneEvents(basket, cat, 'stage1');
+        });
+
+        function setupDropZoneEvents(zoneEl, targetKey, stage) {
+            zoneEl.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                if (zoneEl.dataset.solved === 'true') return;
+                zoneEl.classList.add('drag-over');
+            });
+
+            zoneEl.addEventListener('dragleave', () => {
+                zoneEl.classList.remove('drag-over');
+            });
+
+            zoneEl.addEventListener('drop', (e) => {
+                e.preventDefault();
+                zoneEl.classList.remove('drag-over');
+                const itemId = e.dataTransfer.getData('text/plain') || gameState.draggedItemId;
+                if (!itemId) return;
+
+                if (stage === 'stage1') {
+                    evaluateStage1Drop(itemId, targetKey);
+                } else if (stage === 'stage2') {
+                    evaluateStage2Drop(itemId, targetKey);
+                }
+            });
+        }
+
+        function handleDragStart(e, itemId, stage) {
+            gameState.draggedItemId = itemId;
+            clearCardSelection();
+            e.dataTransfer.setData('text/plain', itemId);
+            e.target.classList.add('dragging');
+            AudioEngine.playSelect();
+        }
+
+        function handleDragEnd(e) {
+            e.target.classList.remove('dragging');
+            gameState.draggedItemId = null;
+            document.querySelectorAll('.drop-zone').forEach(z => z.classList.remove('drag-over'));
+        }
+
+        // دعم النقر على البطاقة ثم النقر على الهدف (Accessibility & Mobile Friendly)
+        function handleCardSelect(itemId, stage) {
+            const cardEl = document.getElementById(`card-${itemId}`);
+            if (!cardEl || cardEl.classList.contains('pointer-events-none')) return;
+
+            if (gameState.selectedItemId === itemId) {
+                clearCardSelection();
+                return;
+            }
+
+            clearCardSelection();
+            gameState.selectedItemId = itemId;
+            cardEl.classList.add('selected-card');
+            AudioEngine.playSelect();
+
+            // تمييز الأهداف المتاحة
+            const selector = stage === 'stage1' ? '#screen-stage1 .drop-zone' : '#screen-stage2 .drop-zone:not([data-solved="true"])';
+            document.querySelectorAll(selector).forEach(z => z.classList.add('ready-target'));
+        }
+
+        function handleZoneClick(targetKey, stage) {
+            if (!gameState.selectedItemId) return;
+            if (stage === 'stage1') {
+                evaluateStage1Drop(gameState.selectedItemId, targetKey);
+            } else if (stage === 'stage2') {
+                evaluateStage2Drop(gameState.selectedItemId, targetKey);
+            }
+        }
+
+        function clearCardSelection() {
+            gameState.selectedItemId = null;
+            document.querySelectorAll('.selected-card').forEach(el => el.classList.remove('selected-card'));
+            clearTargetHighlights();
+        }
+
+        function clearTargetHighlights() {
+            document.querySelectorAll('.ready-target').forEach(el => el.classList.remove('ready-target'));
+        }
+
+        // دعم السحب باللمس (Touch Events) للأجهزة اللوحية والهواتف
+        function attachTouchDrag(cardEl, itemId, stage, labelText) {
+            let isDraggingTouch = false;
+            let startX = 0, startY = 0;
+            const ghost = document.getElementById('touch-ghost');
+
+            cardEl.addEventListener('touchstart', (e) => {
+                if (cardEl.classList.contains('pointer-events-none')) return;
+                const touch = e.touches[0];
+                startX = touch.clientX;
+                startY = touch.clientY;
+                isDraggingTouch = false;
+            }, { passive: true });
+
+            cardEl.addEventListener('touchmove', (e) => {
+                if (cardEl.classList.contains('pointer-events-none')) return;
+                const touch = e.touches[0];
+                const dx = Math.abs(touch.clientX - startX);
+                const dy = Math.abs(touch.clientY - startY);
+
+                if (dx > 8 || dy > 8) {
+                    isDraggingTouch = true;
+                    e.preventDefault();
+                    clearCardSelection();
+                    cardEl.classList.add('dragging');
+
+                    ghost.textContent = labelText;
+                    ghost.style.display = 'block';
+                    ghost.style.left = `${touch.clientX}px`;
+                    ghost.style.top = `${touch.clientY}px`;
+
+                    // تمييز المنطقة تحت الإصبع
+                    document.querySelectorAll('.drop-zone').forEach(z => z.classList.remove('drag-over'));
+                    const elemBelow = document.elementFromPoint(touch.clientX, touch.clientY);
+                    const dropZone = elemBelow ? elemBelow.closest('.drop-zone') : null;
+                    if (dropZone && dropZone.dataset.solved !== 'true') {
+                        dropZone.classList.add('drag-over');
+                    }
+                }
+            }, { passive: false });
+
+            cardEl.addEventListener('touchend', (e) => {
+                if (!isDraggingTouch) return;
+                isDraggingTouch = false;
+                cardEl.classList.remove('dragging');
+                ghost.style.display = 'none';
+                document.querySelectorAll('.drop-zone').forEach(z => z.classList.remove('drag-over'));
+
+                const touch = e.changedTouches[0];
+                const elemBelow = document.elementFromPoint(touch.clientX, touch.clientY);
+                const dropZone = elemBelow ? elemBelow.closest('.drop-zone') : null;
+
+                if (dropZone) {
+                    if (stage === 'stage1' && dropZone.dataset.category) {
+                        evaluateStage1Drop(itemId, dropZone.dataset.category);
+                    } else if (stage === 'stage2' && dropZone.dataset.targetId) {
+                        evaluateStage2Drop(itemId, dropZone.dataset.targetId);
+                    }
+                }
+            });
+        }
+
+        /* ==========================================================================
+           9. شاشة النهاية واحتفالية القصاصات الملونة (Confetti)
+           ========================================================================== */
+        function finishGame() {
+            stopTimerInterval();
+            AudioEngine.playVictory();
+            switchScreen('end');
+
+            const totalAttempts = gameState.correctAttempts + gameState.wrongAttempts;
+            const accuracy = totalAttempts > 0 ? Math.round((gameState.correctAttempts / totalAttempts) * 100) : 100;
+
+            document.getElementById('summary-stars').textContent = `${gameState.stars} / 10`;
+            document.getElementById('summary-accuracy').textContent = `${accuracy}%`;
+            document.getElementById('summary-attempts').textContent = `${gameState.correctAttempts} / ${gameState.wrongAttempts}`;
+            document.getElementById('summary-time').textContent = gameState.timerEnabled ? formatTime(gameState.timerSeconds) : 'غير مفعّل';
+
+            const endTitle = document.getElementById('end-title');
+            const endSubtitle = document.getElementById('end-subtitle');
+            if (accuracy === 100) {
+                endTitle.textContent = 'أداء أسطوري بدون أي خطأ! 🌟';
+                endSubtitle.textContent = 'أنت خبير حقيقي في البيانات الضخمة وخصائصها الخمس!';
+            } else if (accuracy >= 75) {
+                endTitle.textContent = 'عمل رائع جداً يا بطل! 🎉';
+                endSubtitle.textContent = 'لديك فهم ممتاز لأنواع البيانات الضخمة وخصائصها.';
+            } else {
+                endTitle.textContent = 'أحسنت المحاولة! 👏';
+                endSubtitle.textContent = 'لقد أتممت التحدي بنجاح، ويمكنك اللعب مجدداً لتحقيق دقة 100%.';
+            }
+
+            launchConfetti();
+        }
+
+        function resetGame() {
+            stopConfetti();
+            startGame();
+        }
+
+        // تأثير القصاصات الملونة (Confetti)
+        let confettiAnimId = null;
+        function launchConfetti() {
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const colors = ['#7DD3FC', '#F9A8D4', '#86EFAC', '#D8B4FE', '#FDE047', '#FDA4AF'];
+            const pieces = Array.from({ length: 110 }, () => ({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height - canvas.height,
+                w: Math.random() * 10 + 6,
+                h: Math.random() * 6 + 4,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                speedY: Math.random() * 3 + 2,
+                speedX: Math.random() * 2 - 1,
+                angle: Math.random() * 360,
+                spin: Math.random() * 6 - 3
+            }));
+
+            let frames = 0;
+            function draw() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                pieces.forEach(p => {
+                    p.y += p.speedY;
+                    p.x += p.speedX;
+                    p.angle += p.spin;
+                    if (p.y > canvas.height) p.y = -20;
+
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.angle * Math.PI) / 180);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                    ctx.restore();
+                });
+
+                frames++;
+                if (frames < 360) {
+                    confettiAnimId = requestAnimationFrame(draw);
+                } else {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+            }
+            draw();
+        }
+
+        function stopConfetti() {
+            if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        window.addEventListener('resize', () => {
+            const canvas = document.getElementById('confetti-canvas');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+    </script>
+</body>
+</html>
